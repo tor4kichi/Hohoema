@@ -490,6 +490,7 @@ EnableAnonimityCommentCommandAsDefault = Enable anonymous (184) command by defau
 PauseWithWritingComment = Pause the video when you start writing a comment
 CommentDisplaySettings = Comment display settings
 CommentDisplayDuration = Comment display time
+CommentUpdateFrequencyHz = Comment update frequency (Hz)
 CommentDisplaySize = Display size of comment
 CommentOpacity = Comment opacity
 CommentDefaultColor = Default comment color

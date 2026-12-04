@@ -176,6 +176,7 @@ public sealed class BackupManager
                 IsCommentDisplay_Live = _playerSettings.IsCommentDisplay_Live,
                 PauseWithCommentWriting = _playerSettings.PauseWithCommentWriting,
                 CommentDisplayDurationInMS = _playerSettings.CommentDisplayDuration.TotalMilliseconds,
+                CommentUpdateFrequencyHz = _playerSettings.CommentUpdateFrequencyHz,
                 DefaultCommentFontScale = _playerSettings.DefaultCommentFontScale,
                 CommentOpacity = _playerSettings.CommentOpacity,
                 IsDefaultCommentWithAnonymous = _playerSettings.IsDefaultCommentWithAnonymous,
@@ -477,6 +478,7 @@ public sealed class BackupManager
         _playerSettings.IsCommentDisplay_Video = p.IsCommentDisplay_Video;
         _playerSettings.IsCommentDisplay_Live = p.IsCommentDisplay_Live;
         _playerSettings.CommentDisplayDuration = TimeSpan.FromMilliseconds(p.CommentDisplayDurationInMS);
+        _playerSettings.CommentUpdateFrequencyHz = p.CommentUpdateFrequencyHz;
         _playerSettings.DefaultCommentFontScale = p.DefaultCommentFontScale;
         _playerSettings.CommentOpacity = p.CommentOpacity;
         _playerSettings.IsDefaultCommentWithAnonymous = p.IsDefaultCommentWithAnonymous;
@@ -806,6 +808,8 @@ public sealed class PlayerSettingBackupEntry
     public bool PauseWithCommentWriting { get; set; }
     [JsonPropertyName("commentDisplayDuration")]
     public double CommentDisplayDurationInMS { get; set; }
+    [JsonPropertyName("commentUpdateFrequencyHz")]
+    public double CommentUpdateFrequencyHz { get; set; } = PlayerSettings.DefaultCommentUpdateFrequencyHz;
     [JsonPropertyName("defaultCommentFontScale")]
     public double DefaultCommentFontScale { get; set; }
     [JsonPropertyName("commentOpacity")]

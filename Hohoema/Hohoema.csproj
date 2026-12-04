@@ -218,6 +218,9 @@
       <DependentUpon>WebViewAccountLoginDialog.xaml</DependentUpon>
     </Compile>
     <Compile Include="Views.Player\LivePlayerPageViewModel_CommentSubscribe.cs" />
+    <Compile Include="Views.Player\_CommentRenderer\CommentRendererWin2D.xaml.cs">
+      <DependentUpon>CommentRendererWin2D.xaml</DependentUpon>
+    </Compile>
     <Compile Include="Views\Controls\VideoList\VideoCacheListItem.cs" />
     <Compile Include="Views\Converters\SizeToRectConverter.cs" />
     <Compile Include="Views\TemplateSelector\ListItemContainerStyleSelector.cs" />
@@ -785,6 +788,9 @@
     <PackageReference Include="Microsoft.Services.Store.Engagement">
       <Version>10.1901.28001</Version>
     </PackageReference>
+    <PackageReference Include="Win2D.uwp">
+      <Version>1.28.3</Version>
+    </PackageReference>
     <PackageReference Include="Microsoft.Toolkit.Uwp">
       <Version>7.1.1</Version>
     </PackageReference>
@@ -885,6 +891,10 @@
       <SubType>Designer</SubType>
     </Page>
     <Page Include="Views.Player\VideoPlayerUI\DesktopPlayerUI.xaml">
+      <SubType>Designer</SubType>
+      <Generator>MSBuild:Compile</Generator>
+    </Page>
+    <Page Include="Views.Player\_CommentRenderer\CommentRendererWin2D.xaml">
       <SubType>Designer</SubType>
       <Generator>MSBuild:Compile</Generator>
     </Page>
