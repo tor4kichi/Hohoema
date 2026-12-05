@@ -490,6 +490,7 @@ EnableAnonimityCommentCommandAsDefault = デフォルトで匿名(184)コマン�
 PauseWithWritingComment = コメントを書き始めたら動画を一時停止する
 CommentDisplaySettings = コメントの表示設定
 CommentDisplayDuration = コメントの表示時間
+CommentUpdateFrequencyHz = コメント更新頻度（Hz）
 CommentDisplaySize = コメントの表示サイズ
 CommentOpacity = コメントの不透明度
 CommentDefaultColor = デフォルトのコメント色

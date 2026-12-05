@@ -17,6 +17,9 @@ public enum PlaylistEndAction
 public class PlayerSettings : FlagsRepositoryBase
 {
     public static TimeSpan DefaultCommentDisplayDuration { get; private set; } = TimeSpan.FromSeconds(4);
+    public const int DefaultCommentUpdateFrequencyHz = 60;
+    public const int MinimumCommentUpdateFrequencyHz = 24;
+    public const int MaximumCommentUpdateFrequencyHz = 480;
 
 
     public PlayerSettings()
@@ -37,6 +40,7 @@ public class PlayerSettings : FlagsRepositoryBase
         _isCommentDisplay_Live = Read(true, nameof(IsCommentDisplay_Live));
         _pauseWithCommentWriting = Read(false, nameof(PauseWithCommentWriting));
         _commentDisplayDuration = Read(DefaultCommentDisplayDuration, nameof(CommentDisplayDuration));
+        _commentUpdateFrequencyHz = NormalizeCommentUpdateFrequencyHz(Read((double)DefaultCommentUpdateFrequencyHz, nameof(CommentUpdateFrequencyHz)));
         _defaultCommentFontScale = Read(1.0, nameof(DefaultCommentFontScale));
         _commentOpacity = Read(1.0, nameof(CommentOpacity));
         _isDefaultCommentWithAnonymous = Read(true, nameof(IsDefaultCommentWithAnonymous));
@@ -163,6 +167,23 @@ public class PlayerSettings : FlagsRepositoryBase
     {
         get => _commentDisplayDuration;
         set => SetProperty(ref _commentDisplayDuration, value);
+    }
+
+    private double _commentUpdateFrequencyHz;
+    public double CommentUpdateFrequencyHz
+    {
+        get => _commentUpdateFrequencyHz;
+        set => SetProperty(ref _commentUpdateFrequencyHz, NormalizeCommentUpdateFrequencyHz(value));
+    }
+
+    private static double NormalizeCommentUpdateFrequencyHz(double value)
+    {
+        if (double.IsNaN(value) || double.IsInfinity(value))
+        {
+            return DefaultCommentUpdateFrequencyHz;
+        }
+
+        return Math.Min(MaximumCommentUpdateFrequencyHz, Math.Max(MinimumCommentUpdateFrequencyHz, Math.Round(value)));
     }
 
     private double _defaultCommentFontScale;

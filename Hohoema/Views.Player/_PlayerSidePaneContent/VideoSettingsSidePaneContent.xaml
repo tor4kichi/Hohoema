@@ -216,6 +216,19 @@
             </muxc:NumberBox>
           </Grid>
           <Grid>
+            <TextBlock Text="{i18nExt:Localize Key=CommentUpdateFrequencyHz}"
+                       Style="{StaticResource SettingsOptionTitleTextBlock}" />
+            <muxc:NumberBox Value="{x:Bind _vm.PlayerSettings.CommentUpdateFrequencyHz, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                            Minimum="24"
+                            Maximum="480"
+                            SmallChange="1"
+                            LargeChange="10"
+                            MinWidth="200"
+                            Margin="0 4"
+                            HorizontalAlignment="Right"
+                            SpinButtonPlacementMode="Inline" />
+          </Grid>
+          <Grid>
             <TextBlock Text="{i18nExt:Localize Key=CommentDisplaySize}"
                        uwpControls:DockPanel.Dock="Left"
                        Style="{StaticResource SettingsOptionTitleTextBlock}" />

@@ -490,6 +490,7 @@ EnableAnonimityCommentCommandAsDefault = 默认启用匿名（184）命令
 PauseWithWritingComment = 开始评论后暂停视频
 CommentDisplaySettings = 评论显示设置
 CommentDisplayDuration = 显示评论时间
+CommentUpdateFrequencyHz = 评论更新频率（Hz）
 CommentDisplaySize = 显示评论的大小
 CommentOpacity = 评论不透明度
 CommentDefaultColor = 默认评论颜色

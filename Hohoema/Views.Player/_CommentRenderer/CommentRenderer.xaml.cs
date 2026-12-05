@@ -327,7 +327,7 @@ public sealed partial class CommentRenderer : UserControl
     /// <summary>
     /// 各コメントの縦方向に追加される余白
     /// </summary>
-    const float CommentVerticalMarginRatio = 0.55f;
+    const float CommentVerticalMarginRatio = 0.2f;
 
     /// <summary>
     /// shita コマンドのコメントの下に追加する余白

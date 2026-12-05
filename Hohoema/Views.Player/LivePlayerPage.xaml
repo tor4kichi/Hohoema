@@ -2,7 +2,8 @@
       x:Name="PageRoot" 
       xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
       xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-      xmlns:local="using:Hohoema.Views.Player" 
+      xmlns:local="using:Hohoema.Views.Player"
+      xmlns:commentRenderer="using:Hohoema.Views.Player._CommentRenderer"
       xmlns:d="http://schemas.microsoft.com/expression/blend/2008" 
       xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" 
       xmlns:i="using:Microsoft.Xaml.Interactivity" 
@@ -235,7 +236,7 @@
             </Grid>
           </uwpControls:DockPanel>
           <Grid Height="{Binding CommentCanvasHeight.Value}">
-            <local:CommentRenderer x:Name="CommentRederer" Comments="{Binding DisplayingLiveComments}" MediaPlayer="{Binding MediaPlayer, Mode=OneWay}" Visibility="{Binding PlayerSettings.IsCommentDisplay_Live, Converter={StaticResource BooleanToVisibility}}" CommentSizeScale="{Binding CommentFontScale.Value}" CommentDefaultColor="{Binding CommentDefaultColor.Value}" DefaultDisplayDuration="{Binding RequestCommentDisplayDuration.Value}" Opacity="{Binding CommentOpacity.Value, Mode=OneWay}" VideoPositionOffset="{Binding WatchStartLiveElapsedTime}" />
+            <commentRenderer:CommentRendererWin2D x:Name="CommentRederer" Comments="{Binding DisplayingLiveComments}" MediaPlayer="{Binding MediaPlayer, Mode=OneWay}" Visibility="{Binding PlayerSettings.IsCommentDisplay_Live, Converter={StaticResource BooleanToVisibility}}" CommentSizeScale="{Binding CommentFontScale.Value}" CommentDefaultColor="{Binding CommentDefaultColor.Value}" DefaultDisplayDuration="{Binding RequestCommentDisplayDuration.Value}" CommentUpdateFrequencyHz="{Binding PlayerSettings.CommentUpdateFrequencyHz, Mode=OneWay}" Opacity="{Binding CommentOpacity.Value, Mode=OneWay}" VideoPositionOffset="{Binding WatchStartLiveElapsedTime}" />
             <Border VerticalAlignment="Bottom" HorizontalAlignment="Left">
               <Border.Background>
                 <SolidColorBrush Color="{ThemeResource SystemAltMediumColor}" />
