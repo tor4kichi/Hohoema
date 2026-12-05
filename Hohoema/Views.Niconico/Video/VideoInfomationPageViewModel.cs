@@ -153,6 +153,13 @@ public class VideoInfomationPageViewModel : HohoemaPageViewModelBase, IPinablePa
         set { SetProperty(ref _VideoSeries, value); }
     }
 
+    private VideoOwnerViewModel? _videoOwner;
+    public VideoOwnerViewModel? VideoOwner
+    {
+        get => _videoOwner;
+        set => SetProperty(ref _videoOwner, value);
+    }
+
     private VideoListItemControlViewModel[] _prevSeriesVideo;
     public VideoListItemControlViewModel[] PrevSeriesVideo
     {
@@ -466,6 +473,10 @@ public class VideoInfomationPageViewModel : HohoemaPageViewModelBase, IPinablePa
 
         NowLoading.Value = true;
         IsLoadFailed.Value = false;
+        VideoSeries = null;
+        VideoOwner = null;
+        PrevSeriesVideo = null;
+        NextSeriesVideo = null;
 
         VideoId? videoId = null;
         if (parameters.TryGetValue("id", out string strVideoId))
@@ -669,10 +680,12 @@ public class VideoInfomationPageViewModel : HohoemaPageViewModelBase, IPinablePa
 
         IsLoadFailed.Value = false;
         LazyVideo = null;
+        VideoOwner = null;
         try
         {
             var res = await NicoVideo.PreparePlayVideoAsync(VideoInfo.Id, noHistory: true);
             VideoDetails = res.GetVideoDetails();
+            VideoOwner = new VideoOwnerViewModel(VideoDetails);
 
 
             //VideoTitle = details.VideoTitle;
@@ -694,6 +707,16 @@ public class VideoInfomationPageViewModel : HohoemaPageViewModelBase, IPinablePa
                 {
                     var lazy = await dmcDetails.GetLazyWatchDataAsync(NiconicoSession.ToolkitContext);
                     LazyVideo = lazy.Data;
+
+                    if (LazyVideo?.Owner is { } lazyOwner)
+                    {
+                        VideoOwner = new VideoOwnerViewModel(lazyOwner);
+                    }
+
+                    if (VideoSeries is null && LazyVideo?.Series is { } lazySeries)
+                    {
+                        VideoSeries = new VideoSeriesViewModel(lazySeries);
+                    }
                 }
                 catch { }
             }
@@ -826,24 +849,58 @@ public class HyperlinkItem
     public Uri Url { get; set; }
 }
 
+public sealed class VideoOwnerViewModel : IVideoContentProvider
+{
+    public VideoOwnerViewModel(IVideoContentProvider owner)
+    {
+        ProviderId = owner.ProviderId;
+        ProviderType = owner.ProviderType;
+    }
+
+    public VideoOwnerViewModel(LazyVideoOwner owner)
+    {
+        ProviderId = owner.Id;
+        ProviderType = (owner.OwnerType ?? owner.Type) switch
+        {
+            "user" => OwnerType.User,
+            "channel" => OwnerType.Channel,
+            _ => OwnerType.User
+        };
+    }
+
+    public string ProviderId { get; }
+    public OwnerType ProviderType { get; }
+}
+
 public class VideoSeriesViewModel : ISeries
 {
-    private readonly WatchApiSeries _userSeries;
+    private readonly string _id;
+    private readonly string _title;
+    private readonly string _thumbnailUrl;
 
     public VideoSeriesViewModel(WatchApiSeries userSeries)
     {
-        _userSeries = userSeries;
+        _id = userSeries.Id.ToString();
+        _title = userSeries.Title;
+        _thumbnailUrl = userSeries.ThumbnailUrl.OriginalString;
     }
 
-    public string Id => _userSeries.Id.ToString();
+    public VideoSeriesViewModel(LazyVideoSeries lazySeries)
+    {
+        _id = lazySeries.Id.ToString();
+        _title = lazySeries.Title;
+        _thumbnailUrl = lazySeries.ThumbnailUrl;
+    }
 
-    public string Title => _userSeries.Title;
+    public string Id => _id;
+
+    public string Title => _title;
 
     public bool IsListed => throw new NotSupportedException();
 
     public string Description => throw new NotSupportedException();
 
-    public string ThumbnailUrl => _userSeries.ThumbnailUrl.OriginalString;
+    public string ThumbnailUrl => _thumbnailUrl;
 
     public int ItemsCount => throw new NotSupportedException();
 

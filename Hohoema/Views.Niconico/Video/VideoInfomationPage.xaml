@@ -168,7 +168,7 @@
                         Text="{i18nExt:Localize Key=SubscriptionAddUserVideos}" 
                         Icon="Add"
                         Command="{x:Bind _vm.AddSubscriptionCommand}"
-                        CommandParameter="{x:Bind _vm.VideoInfo, Mode=OneWay}"
+                        CommandParameter="{x:Bind _vm.VideoOwner, Mode=OneWay}"
                         />
                 </MenuFlyout>
               </Button.Flyout>
@@ -234,16 +234,16 @@
         </ItemsControl>
 
         <!-- シリーズ -->
-        <StackPanel Visibility="{x:Bind _vm.VideoDetails.Series, Mode=OneWay, Converter={StaticResource NotNullToVisibility}}">
+        <StackPanel Visibility="{x:Bind _vm.VideoSeries, Mode=OneWay, Converter={StaticResource NotNullToVisibility}}">
           <StackPanel Orientation="Horizontal">
             <TextBlock Text="{i18nExt:Localize Key=Series}" Style="{StaticResource SubtitleTextBlockStyle}" Margin="0 0 0 0" />
           </StackPanel>
 
           <uwpControls:DockPanel Margin="0 8" XYFocusUpNavigationStrategy="NavigationDirectionDistance">
-            <uwpControls:ImageEx Source="{Binding VideoDetails.Series.ThumbnailUrl}" uwpControls:DockPanel.Dock="Left" Width="140" />
+            <uwpControls:ImageEx Source="{Binding VideoSeries.ThumbnailUrl}" uwpControls:DockPanel.Dock="Left" Width="140" />
 
             <StackPanel Margin="16 0" Spacing="24">
-              <TextBlock Text="{Binding VideoDetails.Series.Title}" FontWeight="Bold"  FontSize="16" />
+              <TextBlock Text="{Binding VideoSeries.Title}" FontWeight="Bold"  FontSize="16" />
 
               <StackPanel Orientation="Horizontal" Spacing="8">
 
