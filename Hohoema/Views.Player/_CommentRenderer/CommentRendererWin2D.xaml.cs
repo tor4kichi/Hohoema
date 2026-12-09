@@ -2,7 +2,6 @@
 using Hohoema.Models.Player.Comment;
 using Microsoft.Graphics.Canvas;
 using Microsoft.Graphics.Canvas.Text;
-using Microsoft.Graphics.Canvas.UI;
 using Microsoft.Graphics.Canvas.UI.Xaml;
 using System;
 using System.Collections;
@@ -13,6 +12,8 @@ using System.Numerics;
 using Windows.Foundation;
 using Windows.Foundation.Collections;
 using Windows.Foundation.Metadata;
+using Windows.Graphics.Display;
+using Windows.Graphics.DirectX;
 using Windows.Media.Playback;
 using Windows.System;
 using Windows.UI;
@@ -40,7 +41,6 @@ public sealed partial class CommentRendererWin2D : UserControl
 
         Loaded += CommentRenderer_Loaded;
         Unloaded += CommentRenderer_Unloaded;
-        SizeChanged += CommentRenderer_SizeChanged;
     }
 
     private readonly DispatcherQueue _dispatcherQueue;
@@ -55,6 +55,10 @@ public sealed partial class CommentRendererWin2D : UserControl
     private readonly List<RenderItem?> _previousBottomCommentsByLine = new();
     private readonly Dictionary<Color, Color> _shadowColorCache = new();
     private CanvasTextFormat? _commentTextFormat;
+    private CanvasDevice? _canvasDevice;
+    private CanvasSwapChain? _canvasSwapChain;
+    private float _canvasDpi;
+    private bool _commentTextImagesNeedRecreation;
 
     private bool _isLoaded;
     private bool _isRenderingSubscribed;
@@ -278,6 +282,9 @@ public sealed partial class CommentRendererWin2D : UserControl
 
         _isLoaded = true;
         _visibilityChangedToken = RegisterPropertyChangedCallback(VisibilityProperty, Visibility_PropertyChanged);
+        CommentCanvas.SizeChanged += CommentCanvas_SizeChanged;
+        DisplayInformation.GetForCurrentView().DpiChanged += DisplayInformation_DpiChanged;
+        EnsureSwapChainSize();
         if (MediaPlayer is not null)
         {
             MediaPlayer.PlaybackSession.PlaybackStateChanged += PlaybackSession_PlaybackStateChanged;
@@ -299,6 +306,8 @@ public sealed partial class CommentRendererWin2D : UserControl
 
         _isLoaded = false;
         UnregisterPropertyChangedCallback(VisibilityProperty, _visibilityChangedToken);
+        CommentCanvas.SizeChanged -= CommentCanvas_SizeChanged;
+        DisplayInformation.GetForCurrentView().DpiChanged -= DisplayInformation_DpiChanged;
         UpdateRenderingSubscription();
         if (MediaPlayer is not null)
         {
@@ -308,6 +317,7 @@ public sealed partial class CommentRendererWin2D : UserControl
         ClearComments();
         _commentTextFormat?.Dispose();
         _commentTextFormat = null;
+        ReleaseCanvasResources();
     }
 
     private void Visibility_PropertyChanged(DependencyObject sender, DependencyProperty property)
@@ -329,10 +339,32 @@ public sealed partial class CommentRendererWin2D : UserControl
         }
     }
 
-    private void CommentRenderer_SizeChanged(object sender, SizeChangedEventArgs e)
+    private void CommentCanvas_SizeChanged(object sender, SizeChangedEventArgs e)
     {
         _commentBaseScale = null;
+        if (_isLoaded)
+        {
+            EnsureSwapChainSize();
+        }
         ResetComments();
+    }
+
+    private void DisplayInformation_DpiChanged(DisplayInformation sender, object args)
+    {
+        if (!_dispatcherQueue.TryEnqueue(() =>
+        {
+            if (!_isLoaded)
+            {
+                return;
+            }
+
+            _commentBaseScale = null;
+            EnsureSwapChainSize();
+            ResetComments();
+        }))
+        {
+            throw new InvalidOperationException("Unable to dispatch a display DPI update to the UI thread.");
+        }
     }
 
     private void PlaybackSession_PlaybackStateChanged(MediaPlaybackSession sender, object args)
@@ -412,25 +444,125 @@ public sealed partial class CommentRendererWin2D : UserControl
         return Math.Min(PlayerSettings.MaximumCommentUpdateFrequencyHz, Math.Max(PlayerSettings.MinimumCommentUpdateFrequencyHz, Math.Round(frequency)));
     }
 
-    private void CanvasControl_CreateResources(CanvasControl sender, CanvasCreateResourcesEventArgs args)
+    private void CanvasDevice_DeviceLost(CanvasDevice sender, object args)
     {
-        foreach (var item in _activeComments)
+        if (!_dispatcherQueue.TryEnqueue(() =>
         {
-            using var layout = CreateTextLayout(item, sender);
-            CreateTextImage(item, layout, sender);
+            if (!_isLoaded || !ReferenceEquals(sender, _canvasDevice))
+            {
+                return;
+            }
+
+            _commentTextImagesNeedRecreation = _activeComments.Count > 0;
+            ReleaseCanvasResources();
+            if (EnsureSwapChainSize())
+            {
+                RenderCanvas();
+            }
+        }))
+        {
+            throw new InvalidOperationException("Unable to dispatch a canvas device recovery to the UI thread.");
         }
     }
 
-    private void CanvasControl_Draw(CanvasControl sender, CanvasDrawEventArgs args)
+    private void RecreateCommentTextImages()
     {
-        if (!_isLoaded || Visibility != Visibility.Visible)
+        var swapChain = _canvasSwapChain ?? throw new InvalidOperationException("The comment swap chain is not initialized.");
+        foreach (var item in _activeComments)
+        {
+            using var layout = CreateTextLayout(item, swapChain);
+            CreateTextImage(item, layout, swapChain);
+        }
+    }
+
+    private void RenderCanvas()
+    {
+        if (!_isLoaded || Visibility != Visibility.Visible || !EnsureSwapChainSize())
         {
             return;
         }
 
+        var swapChain = _canvasSwapChain ?? throw new InvalidOperationException("The comment swap chain is not initialized.");
         var frame = CreateFrameData();
-        DrawComments(args.DrawingSession, in frame, _regularComments);
-        DrawComments(args.DrawingSession, in frame, _elevatedOwnerComments);
+        using (var drawingSession = swapChain.CreateDrawingSession(Colors.Transparent))
+        {
+            DrawComments(drawingSession, in frame, _regularComments);
+            DrawComments(drawingSession, in frame, _elevatedOwnerComments);
+        }
+
+        swapChain.Present();
+    }
+
+    private bool EnsureSwapChainSize()
+    {
+        if (!_isLoaded || CommentCanvas.ActualWidth <= 0 || CommentCanvas.ActualHeight <= 0)
+        {
+            return false;
+        }
+
+        var width = (float)CommentCanvas.ActualWidth;
+        var height = (float)CommentCanvas.ActualHeight;
+        var dpi = DisplayInformation.GetForCurrentView().LogicalDpi;
+        var recreateTextImages = _commentTextImagesNeedRecreation
+            || (_canvasSwapChain is not null && _canvasDpi != dpi);
+
+        if (_canvasDevice is null)
+        {
+            _canvasDevice = new CanvasDevice();
+            _canvasDevice.DeviceLost += CanvasDevice_DeviceLost;
+        }
+        var canvasDevice = _canvasDevice ?? throw new InvalidOperationException("The comment canvas device is not initialized.");
+
+        if (_canvasSwapChain is null || _canvasDpi != dpi)
+        {
+            ReleaseSwapChain();
+            _canvasSwapChain = new CanvasSwapChain(
+                canvasDevice,
+                width,
+                height,
+                dpi,
+                DirectXPixelFormat.B8G8R8A8UIntNormalized,
+                2,
+                CanvasAlphaMode.Premultiplied);
+            _canvasDpi = dpi;
+            CommentCanvas.SwapChain = _canvasSwapChain;
+
+            if (recreateTextImages)
+            {
+                RecreateCommentTextImages();
+                _commentTextImagesNeedRecreation = false;
+            }
+        }
+        else if (_canvasSwapChain.Size.Width != width || _canvasSwapChain.Size.Height != height)
+        {
+            _canvasSwapChain.ResizeBuffers(width, height);
+        }
+
+        return true;
+    }
+
+    private void ReleaseSwapChain()
+    {
+        if (_canvasSwapChain is null)
+        {
+            return;
+        }
+
+        CommentCanvas.SwapChain = null;
+        _canvasSwapChain.Dispose();
+        _canvasSwapChain = null;
+        _canvasDpi = 0;
+    }
+
+    private void ReleaseCanvasResources()
+    {
+        ReleaseSwapChain();
+        if (_canvasDevice is not null)
+        {
+            _canvasDevice.DeviceLost -= CanvasDevice_DeviceLost;
+            _canvasDevice.Dispose();
+            _canvasDevice = null;
+        }
     }
 
     private void DrawComments(CanvasDrawingSession drawingSession, in RenderFrame frame, List<RenderItem> comments)
@@ -455,7 +587,7 @@ public sealed partial class CommentRendererWin2D : UserControl
     {
         if (_isLoaded)
         {
-            CommentCanvas.Invalidate();
+            RenderCanvas();
         }
     }
 
@@ -666,7 +798,8 @@ public sealed partial class CommentRendererWin2D : UserControl
             frame.InverseCommentDisplayDurationInMs,
             comment.IsOwnerComment);
 
-        using var layout = CreateTextLayout(item, CommentCanvas);
+        var swapChain = _canvasSwapChain ?? throw new InvalidOperationException("The comment swap chain is not initialized.");
+        using var layout = CreateTextLayout(item, swapChain);
         if (!ApplyPlacement(item, frame))
         {
             item.Dispose();
@@ -675,7 +808,7 @@ public sealed partial class CommentRendererWin2D : UserControl
 
         try
         {
-            CreateTextImage(item, layout, CommentCanvas);
+            CreateTextImage(item, layout, swapChain);
         }
         catch
         {

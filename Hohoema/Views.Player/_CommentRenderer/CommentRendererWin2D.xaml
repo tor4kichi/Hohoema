@@ -9,8 +9,6 @@
     d:DesignHeight="300"
     d:DesignWidth="400">
 
-    <canvas:CanvasControl x:Name="CommentCanvas"
-                          CreateResources="CanvasControl_CreateResources"
-                          Draw="CanvasControl_Draw"
-                          IsHitTestVisible="False" />
+    <canvas:CanvasSwapChainPanel x:Name="CommentCanvas"
+                                 IsHitTestVisible="False" />
 </UserControl>
