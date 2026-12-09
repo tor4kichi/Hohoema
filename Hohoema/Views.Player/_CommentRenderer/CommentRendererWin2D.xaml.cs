@@ -169,11 +169,13 @@ public sealed partial class CommentRendererWin2D : UserControl
             if (e.OldValue is MediaPlayer oldPlayer)
             {
                 oldPlayer.PlaybackSession.PlaybackStateChanged -= renderer.PlaybackSession_PlaybackStateChanged;
+                oldPlayer.PlaybackSession.PositionChanged -= renderer.PlaybackSession_PositionChanged;
             }
 
             if (e.NewValue is MediaPlayer newPlayer)
             {
                 newPlayer.PlaybackSession.PlaybackStateChanged += renderer.PlaybackSession_PlaybackStateChanged;
+                newPlayer.PlaybackSession.PositionChanged += renderer.PlaybackSession_PositionChanged;
             }
 
             renderer.ResetComments();
@@ -288,6 +290,7 @@ public sealed partial class CommentRendererWin2D : UserControl
         if (MediaPlayer is not null)
         {
             MediaPlayer.PlaybackSession.PlaybackStateChanged += PlaybackSession_PlaybackStateChanged;
+            MediaPlayer.PlaybackSession.PositionChanged += PlaybackSession_PositionChanged;
         }
 
         UpdateRenderingSubscription();
@@ -312,6 +315,7 @@ public sealed partial class CommentRendererWin2D : UserControl
         if (MediaPlayer is not null)
         {
             MediaPlayer.PlaybackSession.PlaybackStateChanged -= PlaybackSession_PlaybackStateChanged;
+            MediaPlayer.PlaybackSession.PositionChanged -= PlaybackSession_PositionChanged;
         }
 
         ClearComments();
@@ -336,6 +340,30 @@ public sealed partial class CommentRendererWin2D : UserControl
         {
             UpdateRenderingSubscription();
             ClearComments();
+        }
+    }
+
+    private void PlaybackSession_PositionChanged(MediaPlaybackSession sender, object args)
+    {
+        if (sender.PlaybackState == MediaPlaybackState.Playing)
+        {
+            return;
+        }
+
+        if (!_dispatcherQueue.TryEnqueue(() =>
+        {
+            if (!_isLoaded
+                || !ReferenceEquals(MediaPlayer?.PlaybackSession, sender)
+                || sender.PlaybackState == MediaPlaybackState.Playing)
+            {
+                return;
+            }
+
+            TickCommentRendering();
+            InvalidateCanvas();
+        }))
+        {
+            throw new InvalidOperationException("Unable to dispatch a playback position update to the UI thread.");
         }
     }
 
@@ -800,7 +828,7 @@ public sealed partial class CommentRendererWin2D : UserControl
 
         var swapChain = _canvasSwapChain ?? throw new InvalidOperationException("The comment swap chain is not initialized.");
         using var layout = CreateTextLayout(item, swapChain);
-        if (!ApplyPlacement(item, frame))
+        if (!ApplyPlacement(item, in frame))
         {
             item.Dispose();
             return;
@@ -901,7 +929,7 @@ public sealed partial class CommentRendererWin2D : UserControl
         return _commentBaseScale.Value * frame.FontScale * commentFontScale;
     }
 
-    private bool ApplyPlacement(RenderItem item, RenderFrame frame)
+    private bool ApplyPlacement(RenderItem item, in RenderFrame frame)
     {
         if (item.DisplayMode == CommentDisplayMode.Scrolling)
         {
@@ -926,7 +954,7 @@ public sealed partial class CommentRendererWin2D : UserControl
                 verticalPosition += previous.TextHeight + previous.TextHeight * CommentVerticalMarginRatio;
             }
 
-            while (FindVerticalStreamCollision(item, verticalPosition, frame) is { } verticalCollision)
+            while (FindVerticalStreamCollision(item, verticalPosition, in frame) is { } verticalCollision)
             {
                 verticalPosition = verticalCollision.VerticalPosition
                     + verticalCollision.TextHeight
@@ -1010,7 +1038,7 @@ public sealed partial class CommentRendererWin2D : UserControl
         return true;
     }
 
-    private RenderItem? FindVerticalStreamCollision(RenderItem item, float verticalPosition, RenderFrame frame)
+    private RenderItem? FindVerticalStreamCollision(RenderItem item, float verticalPosition, in RenderFrame frame)
     {
         var currentBottom = verticalPosition + item.TextHeight;
         foreach (var previous in _activeComments)
