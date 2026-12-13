@@ -68,6 +68,13 @@ public sealed partial class CommentRendererWin2D : UserControl
     private long _pendingCommentSequence;
     private TimeSpan _previousPosition;
     private MediaPlaybackState? _previousPlaybackState;
+    private MediaPlaybackSession? _videoPositionSession;
+    private TimeSpan _videoPosition;
+    private TimeSpan _lastPlaybackSessionPosition;
+    private long _videoPositionTimestamp;
+    private MediaPlaybackState _videoPositionPlaybackState;
+    private double _videoPositionPlaybackRate;
+    private bool _hasVideoPosition;
     private float? _commentBaseScale;
 
     public static readonly DependencyProperty CommentDefaultColorProperty =
@@ -164,18 +171,21 @@ public sealed partial class CommentRendererWin2D : UserControl
     private static void OnMediaPlayerChanged(DependencyObject sender, DependencyPropertyChangedEventArgs e)
     {
         var renderer = (CommentRendererWin2D)sender;
+        renderer.ResetVideoPositionClock();
         if (renderer._isLoaded)
         {
             if (e.OldValue is MediaPlayer oldPlayer)
             {
                 oldPlayer.PlaybackSession.PlaybackStateChanged -= renderer.PlaybackSession_PlaybackStateChanged;
                 oldPlayer.PlaybackSession.PositionChanged -= renderer.PlaybackSession_PositionChanged;
+                oldPlayer.PlaybackSession.SeekCompleted -= renderer.PlaybackSession_SeekCompleted;
             }
 
             if (e.NewValue is MediaPlayer newPlayer)
             {
                 newPlayer.PlaybackSession.PlaybackStateChanged += renderer.PlaybackSession_PlaybackStateChanged;
                 newPlayer.PlaybackSession.PositionChanged += renderer.PlaybackSession_PositionChanged;
+                newPlayer.PlaybackSession.SeekCompleted += renderer.PlaybackSession_SeekCompleted;
             }
 
             renderer.ResetComments();
@@ -291,6 +301,7 @@ public sealed partial class CommentRendererWin2D : UserControl
         {
             MediaPlayer.PlaybackSession.PlaybackStateChanged += PlaybackSession_PlaybackStateChanged;
             MediaPlayer.PlaybackSession.PositionChanged += PlaybackSession_PositionChanged;
+            MediaPlayer.PlaybackSession.SeekCompleted += PlaybackSession_SeekCompleted;
         }
 
         UpdateRenderingSubscription();
@@ -308,6 +319,7 @@ public sealed partial class CommentRendererWin2D : UserControl
         }
 
         _isLoaded = false;
+        ResetVideoPositionClock();
         UnregisterPropertyChangedCallback(VisibilityProperty, _visibilityChangedToken);
         CommentCanvas.SizeChanged -= CommentCanvas_SizeChanged;
         DisplayInformation.GetForCurrentView().DpiChanged -= DisplayInformation_DpiChanged;
@@ -316,6 +328,7 @@ public sealed partial class CommentRendererWin2D : UserControl
         {
             MediaPlayer.PlaybackSession.PlaybackStateChanged -= PlaybackSession_PlaybackStateChanged;
             MediaPlayer.PlaybackSession.PositionChanged -= PlaybackSession_PositionChanged;
+            MediaPlayer.PlaybackSession.SeekCompleted -= PlaybackSession_SeekCompleted;
         }
 
         ClearComments();
@@ -345,25 +358,66 @@ public sealed partial class CommentRendererWin2D : UserControl
 
     private void PlaybackSession_PositionChanged(MediaPlaybackSession sender, object args)
     {
-        if (sender.PlaybackState == MediaPlaybackState.Playing)
-        {
-            return;
-        }
-
         if (!_dispatcherQueue.TryEnqueue(() =>
         {
-            if (!_isLoaded
-                || !ReferenceEquals(MediaPlayer?.PlaybackSession, sender)
-                || sender.PlaybackState == MediaPlaybackState.Playing)
+            if (!_isLoaded || !ReferenceEquals(MediaPlayer?.PlaybackSession, sender))
             {
                 return;
             }
 
-            TickCommentRendering();
-            InvalidateCanvas();
+            var now = Stopwatch.GetTimestamp();
+            var position = sender.Position;
+            var playbackState = sender.PlaybackState;
+            var playbackRate = GetPlaybackRate(sender);
+            var isBackwardSeek = _hasVideoPosition
+                && ReferenceEquals(sender, _videoPositionSession)
+                && position < _lastPlaybackSessionPosition;
+
+            if (!_hasVideoPosition
+                || !ReferenceEquals(sender, _videoPositionSession)
+                || playbackState != _videoPositionPlaybackState
+                || playbackRate != _videoPositionPlaybackRate
+                || playbackState != MediaPlaybackState.Playing
+                || isBackwardSeek)
+            {
+                SetVideoPosition(sender, position, now);
+            }
+            else
+            {
+                AdvanceVideoPosition(sender, now);
+                _lastPlaybackSessionPosition = position;
+                if (position > _videoPosition)
+                {
+                    SetVideoPosition(sender, position, now);
+                }
+            }
+
+            if (playbackState != MediaPlaybackState.Playing || isBackwardSeek)
+            {
+                ResetComments();
+                InvalidateCanvas();
+            }
         }))
         {
             throw new InvalidOperationException("Unable to dispatch a playback position update to the UI thread.");
+        }
+    }
+
+    private void PlaybackSession_SeekCompleted(MediaPlaybackSession sender, object args)
+    {
+        if (!_dispatcherQueue.TryEnqueue(() =>
+        {
+            if (!_isLoaded || !ReferenceEquals(MediaPlayer?.PlaybackSession, sender))
+            {
+                return;
+            }
+
+            SetVideoPosition(sender, sender.Position, Stopwatch.GetTimestamp());
+            ResetComments();
+            InvalidateCanvas();
+        }))
+        {
+            throw new InvalidOperationException("Unable to dispatch a playback seek update to the UI thread.");
         }
     }
 
@@ -410,11 +464,17 @@ public sealed partial class CommentRendererWin2D : UserControl
 
     private void CompositionTarget_Rendering(object sender, object e)
     {
+        var session = MediaPlayer?.PlaybackSession;
         if (_isLoaded
             && Visibility == Visibility.Visible
-            && MediaPlayer?.PlaybackSession.PlaybackState == MediaPlaybackState.Playing
-            && (_activeComments.Count > 0 || _pendingComments.Count > 0))
+            && session?.PlaybackState == MediaPlaybackState.Playing)
         {
+            AdvanceVideoPosition(session, Stopwatch.GetTimestamp());
+            if (_activeComments.Count == 0 && _pendingComments.Count == 0)
+            {
+                return;
+            }
+
             var now = Stopwatch.GetTimestamp();
             var intervalTicks = (long)(Stopwatch.Frequency / GetEffectiveCommentUpdateFrequencyHz());
             var elapsedTicks = now - _lastRenderTimestamp;
@@ -459,6 +519,7 @@ public sealed partial class CommentRendererWin2D : UserControl
 
         _isRenderingSubscribed = shouldSubscribe;
         _lastRenderTimestamp = 0;
+        ResetVideoPositionClock();
     }
 
     private double GetEffectiveCommentUpdateFrequencyHz()
@@ -774,7 +835,59 @@ public sealed partial class CommentRendererWin2D : UserControl
             playbackRate);
     }
 
-    private TimeSpan CurrentVpos => (MediaPlayer?.PlaybackSession.Position ?? TimeSpan.Zero) + VideoPositionOffset;
+    private TimeSpan CurrentVpos
+    {
+        get
+        {
+            AdvanceVideoPosition(MediaPlayer?.PlaybackSession, Stopwatch.GetTimestamp());
+            return _videoPosition + VideoPositionOffset;
+        }
+    }
+
+    private void AdvanceVideoPosition(MediaPlaybackSession? session, long now)
+    {
+        var playbackState = session?.PlaybackState ?? MediaPlaybackState.Paused;
+        var playbackRate = GetPlaybackRate(session);
+        if (!_hasVideoPosition
+            || !ReferenceEquals(session, _videoPositionSession)
+            || playbackState != _videoPositionPlaybackState
+            || playbackRate != _videoPositionPlaybackRate
+            || playbackState != MediaPlaybackState.Playing)
+        {
+            SetVideoPosition(session, session?.Position ?? TimeSpan.Zero, now);
+            return;
+        }
+
+        var elapsedTicks = Math.Max(0L, now - _videoPositionTimestamp);
+        _videoPosition += TimeSpan.FromSeconds(elapsedTicks / (double)Stopwatch.Frequency * playbackRate);
+        _videoPositionTimestamp = now;
+    }
+
+    private void SetVideoPosition(MediaPlaybackSession? session, TimeSpan position, long now)
+    {
+        _videoPositionSession = session;
+        _videoPosition = position;
+        _lastPlaybackSessionPosition = position;
+        _videoPositionTimestamp = now;
+        _videoPositionPlaybackState = session?.PlaybackState ?? MediaPlaybackState.Paused;
+        _videoPositionPlaybackRate = GetPlaybackRate(session);
+        _hasVideoPosition = true;
+    }
+
+    private static double GetPlaybackRate(MediaPlaybackSession? session)
+    {
+        var playbackRate = session?.PlaybackRate ?? 1.0;
+        return double.IsNaN(playbackRate) || double.IsInfinity(playbackRate) || playbackRate <= 0
+            ? 1.0
+            : playbackRate;
+    }
+
+    private void ResetVideoPositionClock()
+    {
+        _videoPositionSession = null;
+        _videoPositionTimestamp = 0;
+        _hasVideoPosition = false;
+    }
 
     private void AddOrQueueComment(IComment comment, in RenderFrame frame)
     {
