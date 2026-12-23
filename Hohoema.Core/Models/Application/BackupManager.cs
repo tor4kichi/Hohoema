@@ -178,6 +178,7 @@ public sealed class BackupManager
                 CommentDisplayDurationInMS = _playerSettings.CommentDisplayDuration.TotalMilliseconds,
                 CommentUpdateFrequencyHz = _playerSettings.CommentUpdateFrequencyHz,
                 DefaultCommentFontScale = _playerSettings.DefaultCommentFontScale,
+                VideoCommentRenderMode = _playerSettings.VideoCommentRenderMode.ToString(),
                 CommentOpacity = _playerSettings.CommentOpacity,
                 IsDefaultCommentWithAnonymous = _playerSettings.IsDefaultCommentWithAnonymous,
                 CommentColor = _playerSettings.CommentColor,
@@ -480,6 +481,10 @@ public sealed class BackupManager
         _playerSettings.CommentDisplayDuration = TimeSpan.FromMilliseconds(p.CommentDisplayDurationInMS);
         _playerSettings.CommentUpdateFrequencyHz = p.CommentUpdateFrequencyHz;
         _playerSettings.DefaultCommentFontScale = p.DefaultCommentFontScale;
+        if (Enum.TryParse<CommentTextRenderMode>(p.VideoCommentRenderMode, out var videoCommentRenderMode))
+        {
+            _playerSettings.VideoCommentRenderMode = videoCommentRenderMode;
+        }
         _playerSettings.CommentOpacity = p.CommentOpacity;
         _playerSettings.IsDefaultCommentWithAnonymous = p.IsDefaultCommentWithAnonymous;
         _playerSettings.CommentColor = p.CommentColor;
@@ -812,6 +817,8 @@ public sealed class PlayerSettingBackupEntry
     public double CommentUpdateFrequencyHz { get; set; } = PlayerSettings.DefaultCommentUpdateFrequencyHz;
     [JsonPropertyName("defaultCommentFontScale")]
     public double DefaultCommentFontScale { get; set; }
+    [JsonPropertyName("videoCommentRenderMode")]
+    public string? VideoCommentRenderMode { get; set; }
     [JsonPropertyName("commentOpacity")]
     public double CommentOpacity { get; set; }
 

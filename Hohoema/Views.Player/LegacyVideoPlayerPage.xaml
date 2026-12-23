@@ -273,6 +273,7 @@
               CommentDefaultColor="{x:Bind _vm.PlayerSettings.CommentColor, Mode=OneWay}"
               DefaultDisplayDuration="{x:Bind _vm.PlayerSettings.CommentDisplayDuration, Mode=OneWay}"
               CommentUpdateFrequencyHz="{x:Bind _vm.PlayerSettings.CommentUpdateFrequencyHz, Mode=OneWay}"
+              TextRenderMode="{x:Bind _vm.PlayerSettings.VideoCommentRenderMode, Mode=OneWay}"
               Opacity="{x:Bind _vm.PlayerSettings.CommentOpacity, Mode=OneWay}"
               />
             <!-- 読み込み中表示 -->

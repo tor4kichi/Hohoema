@@ -115,6 +115,7 @@
               CommentUpdateFrequencyHz="{x:Bind _vm.PlayerSettings.CommentUpdateFrequencyHz, Mode=OneWay}"
               Opacity="{x:Bind _vm.PlayerSettings.CommentOpacity, Mode=OneWay}"
               CommentDisplayPredicate="{x:Bind _vm.CommentPlayer.CommentDisplayPredicate, Mode=OneWay}"
+              TextRenderMode="{x:Bind _vm.PlayerSettings.VideoCommentRenderMode, Mode=OneWay}"
               />
 
           <!-- コントロールUI -->

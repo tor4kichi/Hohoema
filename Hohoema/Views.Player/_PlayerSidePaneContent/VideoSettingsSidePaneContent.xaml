@@ -275,6 +275,19 @@
                     HorizontalContentAlignment="Left" />
           </Grid>
           <Grid>
+            <TextBlock Text="{i18nExt:Localize Key=CommentTextRenderModeLabel}"
+                       Style="{StaticResource SettingsOptionTitleTextBlock}" />
+            <ComboBox ItemsSource="{x:Bind CommentTextRenderModes}"
+                      SelectedItem="{x:Bind _vm.PlayerSettings.VideoCommentRenderMode, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                      HorizontalAlignment="Right">
+              <ComboBox.ItemTemplate>
+                <DataTemplate>
+                  <TextBlock Text="{Binding Converter={StaticResource LocalizeConverter}}" />
+                </DataTemplate>
+              </ComboBox.ItemTemplate>
+            </ComboBox>
+          </Grid>
+          <Grid>
             <TextBlock Text="{i18nExt:Localize Key=CommentDefaultColor}"
                        Style="{StaticResource SettingsOptionTitleTextBlock}" />
             <ComboBox ItemsSource="{x:Bind CommentColorList}"

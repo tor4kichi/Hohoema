@@ -27,6 +27,12 @@ public sealed partial class VideoSettingsSidePaneContent : UserControl
 		Colors.Black
 	}.ToList();
 
+	List<CommentTextRenderMode> CommentTextRenderModes = new()
+	{
+		CommentTextRenderMode.OffsetShadow,
+		CommentTextRenderMode.Outline
+	};
+
 	List<PlaylistEndAction> PlaylistEndActionList = new List<PlaylistEndAction>()
 	{
 		PlaylistEndAction.NothingDo,

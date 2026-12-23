@@ -1,6 +1,7 @@
 ﻿using Hohoema.Models.Player;
 using Hohoema.Models.Player.Comment;
 using Microsoft.Graphics.Canvas;
+using Microsoft.Graphics.Canvas.Geometry;
 using Microsoft.Graphics.Canvas.Text;
 using Microsoft.Graphics.Canvas.UI.Xaml;
 using System;
@@ -30,11 +31,13 @@ public sealed partial class CommentRendererWin2D : UserControl
     private const float CommentVerticalMarginRatio = 0.35f;
     private const int BottomCommentMargin = 16;
     private const float TextBGOffsetBias = 0.15f;
-    private const float BackgroundTextOpacity = 0.75f;
+    private const float TextOutlineWidthRatio = 0.1f;
+    private const float BackgroundTextOpacity = 0.5f;
     private const double RenderIntervalToleranceMilliseconds = 1.0;
 
     public CommentRendererWin2D()
     {
+        CreateTextImageAction = CreateTextImageAsOutline;
         InitializeComponent();
 
         _dispatcherQueue = DispatcherQueue.GetForCurrentThread();
@@ -94,6 +97,17 @@ public sealed partial class CommentRendererWin2D : UserControl
         get => (Color)GetValue(SelectedCommentOutlineColorProperty);
         set => SetValue(SelectedCommentOutlineColorProperty, value);
     }
+
+    public static readonly DependencyProperty TextRenderModeProperty =
+        DependencyProperty.Register(nameof(TextRenderMode), typeof(CommentTextRenderMode), typeof(CommentRendererWin2D), new PropertyMetadata(CommentTextRenderMode.Outline, OnTextRenderModeChanged));
+
+    public CommentTextRenderMode TextRenderMode
+    {
+        get => (CommentTextRenderMode)GetValue(TextRenderModeProperty);
+        set => SetValue(TextRenderModeProperty, value);
+    }
+
+    private Action<RenderItem, CanvasTextLayout, ICanvasResourceCreatorWithDpi> CreateTextImageAction { get; set; }
 
     public static readonly DependencyProperty CommentSizeScaleProperty =
         DependencyProperty.Register(nameof(CommentSizeScale), typeof(double), typeof(CommentRendererWin2D), new PropertyMetadata(1.0, OnRenderingSettingsChanged));
@@ -161,6 +175,18 @@ public sealed partial class CommentRendererWin2D : UserControl
     private static void OnRenderingSettingsChanged(DependencyObject sender, DependencyPropertyChangedEventArgs e)
     {
         ((CommentRendererWin2D)sender).ResetComments();
+    }
+
+    private static void OnTextRenderModeChanged(DependencyObject sender, DependencyPropertyChangedEventArgs e)
+    {
+        var renderer = (CommentRendererWin2D)sender;
+        renderer.CreateTextImageAction = (CommentTextRenderMode)e.NewValue switch
+        {
+            CommentTextRenderMode.OffsetShadow => renderer.CreateTextImageAsShadow,
+            CommentTextRenderMode.Outline => renderer.CreateTextImageAsOutline,
+            _ => throw new ArgumentOutOfRangeException(nameof(e.NewValue), e.NewValue, null)
+        };
+        renderer.ResetComments();
     }
 
     private static void OnCommentUpdateFrequencyChanged(DependencyObject sender, DependencyPropertyChangedEventArgs e)
@@ -989,7 +1015,11 @@ public sealed partial class CommentRendererWin2D : UserControl
     {
         item.TextImage?.Dispose();
         item.TextImage = null;
+        CreateTextImageAction(item, layout, resourceCreator);
+    }
 
+    private void CreateTextImageAsShadow(RenderItem item, CanvasTextLayout layout, ICanvasResourceCreatorWithDpi resourceCreator)
+    {
         var bounds = layout.DrawBounds;
         const double padding = 1.0;
         var left = Math.Floor(Math.Min(bounds.Left, bounds.Left + item.TextBGOffsetX)) - padding;
@@ -1008,11 +1038,51 @@ public sealed partial class CommentRendererWin2D : UserControl
 
                 var shadowColor = item.BackTextColor;
                 shadowColor.A = (byte)(shadowColor.A * BackgroundTextOpacity);
+                var textPosition = new Vector2((float)-left, (float)-top);
                 drawingSession.DrawTextLayout(
                     layout,
-                    new Vector2((float)(-left + item.TextBGOffsetX), (float)(-top + item.TextBGOffsetY)),
+                    new Vector2(textPosition.X + item.TextBGOffsetX, textPosition.Y + item.TextBGOffsetY),
                     shadowColor);
-                drawingSession.DrawTextLayout(layout, new Vector2((float)-left, (float)-top), item.TextColor);
+                drawingSession.DrawTextLayout(layout, textPosition, item.TextColor);
+            }
+
+            item.TextImage = textImage;
+            item.TextImageOffsetX = (float)left;
+            item.TextImageOffsetY = (float)top;
+        }
+        catch
+        {
+            textImage.Dispose();
+            throw;
+        }
+    }
+
+    private void CreateTextImageAsOutline(RenderItem item, CanvasTextLayout layout, ICanvasResourceCreatorWithDpi resourceCreator)
+    {
+        var bounds = layout.DrawBounds;
+        var outlineWidth = Math.Max(1.0f, item.FontSize * TextOutlineWidthRatio);
+        var padding = Math.Ceiling(outlineWidth / 2.0) + 1.0;
+        var left = Math.Floor(bounds.Left) - padding;
+        var top = Math.Floor(bounds.Top) - padding;
+        var right = Math.Ceiling(bounds.Right) + padding;
+        var bottom = Math.Ceiling(bounds.Bottom) + padding;
+        var width = (float)Math.Max(1.0, right - left);
+        var height = (float)Math.Max(1.0, bottom - top);
+        var textImage = new CanvasRenderTarget(resourceCreator, width, height);
+
+        try
+        {
+            using (var drawingSession = textImage.CreateDrawingSession())
+            {
+                drawingSession.Clear(Colors.Transparent);
+                drawingSession.Antialiasing = CanvasAntialiasing.Antialiased;
+                drawingSession.TextAntialiasing = CanvasTextAntialiasing.Grayscale;
+                var outlineColor = item.BackTextColor;
+                outlineColor.A = (byte)(outlineColor.A / 2 * BackgroundTextOpacity);
+                var textPosition = new Vector2((float)-left, (float)-top);
+                using var textGeometry = CanvasGeometry.CreateText(layout);
+                drawingSession.DrawGeometry(textGeometry, textPosition, outlineColor, outlineWidth);
+                drawingSession.DrawTextLayout(layout, textPosition, item.TextColor);
             }
 
             item.TextImage = textImage;

@@ -14,6 +14,12 @@ public enum PlaylistEndAction
     CloseIfPlayWithCurrentWindow,
 }
 
+public enum CommentTextRenderMode
+{
+    OffsetShadow,
+    Outline
+}
+
 public class PlayerSettings : FlagsRepositoryBase
 {
     public static TimeSpan DefaultCommentDisplayDuration { get; private set; } = TimeSpan.FromSeconds(4);
@@ -42,6 +48,7 @@ public class PlayerSettings : FlagsRepositoryBase
         _commentDisplayDuration = Read(DefaultCommentDisplayDuration, nameof(CommentDisplayDuration));
         _commentUpdateFrequencyHz = NormalizeCommentUpdateFrequencyHz(Read((double)DefaultCommentUpdateFrequencyHz, nameof(CommentUpdateFrequencyHz)));
         _defaultCommentFontScale = Read(1.0, nameof(DefaultCommentFontScale));
+        _videoCommentRenderMode = Read(CommentTextRenderMode.Outline, nameof(VideoCommentRenderMode));
         _commentOpacity = Read(1.0, nameof(CommentOpacity));
         _isDefaultCommentWithAnonymous = Read(true, nameof(IsDefaultCommentWithAnonymous));
         _commentColor = Read(Colors.WhiteSmoke, nameof(CommentColor));
@@ -191,6 +198,13 @@ public class PlayerSettings : FlagsRepositoryBase
     {
         get => _defaultCommentFontScale;
         set => SetProperty(ref _defaultCommentFontScale, value);
+    }
+
+    private CommentTextRenderMode _videoCommentRenderMode;
+    public CommentTextRenderMode VideoCommentRenderMode
+    {
+        get => _videoCommentRenderMode;
+        set => SetProperty(ref _videoCommentRenderMode, value);
     }
 
     private double _commentOpacity;
