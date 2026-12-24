@@ -1078,7 +1078,7 @@ public sealed partial class CommentRendererWin2D : UserControl
                 drawingSession.Antialiasing = CanvasAntialiasing.Antialiased;
                 drawingSession.TextAntialiasing = CanvasTextAntialiasing.Grayscale;
                 var outlineColor = item.BackTextColor;
-                outlineColor.A = (byte)(outlineColor.A / 2 * BackgroundTextOpacity);
+                outlineColor.A = (byte)(outlineColor.A * BackgroundTextOpacity);
                 var textPosition = new Vector2((float)-left, (float)-top);
                 using var textGeometry = CanvasGeometry.CreateText(layout);
                 drawingSession.DrawGeometry(textGeometry, textPosition, outlineColor, outlineWidth);
