@@ -48,7 +48,7 @@ public class PlayerSettings : FlagsRepositoryBase
         _commentDisplayDuration = Read(DefaultCommentDisplayDuration, nameof(CommentDisplayDuration));
         _commentUpdateFrequencyHz = NormalizeCommentUpdateFrequencyHz(Read((double)DefaultCommentUpdateFrequencyHz, nameof(CommentUpdateFrequencyHz)));
         _defaultCommentFontScale = Read(1.0, nameof(DefaultCommentFontScale));
-        _videoCommentRenderMode = Read(CommentTextRenderMode.Outline, nameof(VideoCommentRenderMode));
+        _videoCommentRenderMode = Read(CommentTextRenderMode.OffsetShadow, nameof(VideoCommentRenderMode));
         _commentOpacity = Read(1.0, nameof(CommentOpacity));
         _isDefaultCommentWithAnonymous = Read(true, nameof(IsDefaultCommentWithAnonymous));
         _commentColor = Read(Colors.WhiteSmoke, nameof(CommentColor));
